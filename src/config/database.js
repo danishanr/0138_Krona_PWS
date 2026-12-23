@@ -1,7 +1,24 @@
 const { Sequelize } = require('sequelize');
 const mysql2 = require('mysql2');
 
-const useSSL = process.env.DB_SSL === 'true';
+const buildSslOptions = () => {
+  if (process.env.DB_SSL !== 'true') {
+    return null;
+  }
+
+  const ssl = {
+    minVersion: 'TLSv1.2',
+    rejectUnauthorized: process.env.DB_SSL_REJECT_UNAUTHORIZED !== 'false',
+  };
+
+  if (process.env.DB_SSL_CA) {
+    ssl.ca = process.env.DB_SSL_CA.replace(/\\n/g, '\n').trim();
+  }
+
+  return ssl;
+};
+
+const sslOptions = buildSslOptions();
 
 const sequelize = new Sequelize(
   process.env.DB_NAME,
@@ -19,14 +36,7 @@ const sequelize = new Sequelize(
       acquire: 30000,
       idle: 10000,
     },
-    dialectOptions: useSSL
-      ? {
-          ssl: {
-            minVersion: 'TLSv1.2',
-            rejectUnauthorized: process.env.DB_SSL_REJECT_UNAUTHORIZED !== 'false',
-          },
-        }
-      : {},
+    dialectOptions: sslOptions ? { ssl: sslOptions } : {},
     define: {
       timestamps: true,
       underscored: true,
