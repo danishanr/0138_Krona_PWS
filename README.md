@@ -41,11 +41,17 @@ Uji endpoint `GET`, `PUT`, dan `DELETE` untuk kelima fitur (`/api/blood-pressure
 ## Requirement
 
 - `server.js`: memverifikasi koneksi database melalui `sequelize.authenticate()` lalu menjalankan listener lokal Express (`PORT` dari `.env`) tanpa diekspor ke Vercel.
-- `src/app.js`: konfigurasi aplikasi Express (`cors`, `express.json`, route `GET /api/health`, handler 404 JSON, dan global error handler) serta mengekspor `module.exports = app`.
+- `src/app.js`: konfigurasi aplikasi Express (`cors`, `express.json`, route `GET /api/health`, route `/api/auth`, handler 404 JSON, dan global error handler) serta mengekspor `module.exports = app`.
 - `src/config/database.js`: konfigurasi koneksi Sequelize untuk MySQL (`DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASS`, dukungan `DB_SSL`, serta opsi global `timestamps`, `underscored`, dan `freezeTableName`).
 - `src/config/syncDb.js`: skrip terpisah untuk mengecek koneksi dan menjalankan `sequelize.sync()` ke `krona_db` agar sinkronisasi tidak berjalan otomatis saat serverless cold start di Vercel.
 - `src/models/`: 6 model Sequelize (`Pengguna.js`, `TekananDarah.js`, `Gejala.js`, `KontrolDokter.js`, `Obat.js`, `GayaHidup.js`) dan `index.js` untuk asosiasi serta constraint foreign key (`ON DELETE CASCADE` dan `ON UPDATE CASCADE` untuk `id_user` menuju `pengguna`; `ON DELETE RESTRICT` dan `ON UPDATE CASCADE` untuk `id_kontrol` dari `kontrol_dokter` ke `obat`). Model `Pengguna` menerapkan normalisasi email dan `defaultScope` untuk mengecualikan `password_hash`.
+- `src/utils/jwt.js`: helper pembuatan dan verifikasi JWT (`access` dan `refresh`) dengan klaim `id_user`, `role`, dan `type`.
+- `src/middlewares/authMiddleware.js`: verifikasi Bearer access token untuk endpoint terproteksi.
+- `src/middlewares/validateRequest.js`: formatter respons `400` dari hasil validasi `express-validator`.
 - `src/middlewares/errorHandler.js`: penanganan error terpusat dengan response JSON.
+- `src/validators/authValidator.js`: validasi input untuk `register`, `login`, dan `refresh` (termasuk normalisasi email `trim().toLowerCase()`).
+- `src/controllers/authController.js`: logika autentikasi stateless menggunakan `bcryptjs` (`register`, `login`, `refresh`, `logout`, dan `me`).
+- `src/routes/authRoutes.js`: routing `/api/auth` (`POST /register`, `POST /login`, `POST /refresh`, `POST /logout`, dan `GET /me`).
 - `.env.example`: contoh konfigurasi environment variable tanpa kredensial asli.
 - `.gitignore`: mengecualikan `node_modules/`, `.env`, `.env.*` (kecuali `.env.example`), dan `.DS_Store`.
 - `package.json`: mengatur `main: "server.js"`, dependensi (`express`, `sequelize`, `mysql2`, `bcryptjs`, `jsonwebtoken`, `express-validator`, `swagger-ui-express`, `swagger-jsdoc`), serta script `start`, `dev`, dan `db:sync`.
@@ -54,12 +60,12 @@ Catatan skema: kolom `dosis` dan `frekuensi` pada `obat` serta `target` pada `ga
 
 ## Batas pengujian
 
-Pengujian saat ini mencakup startup server lokal Tahap 1 (`npm run dev`), respons HTTP `200` JSON pada `GET /api/health`, respons HTTP `404` JSON pada `GET /`, koneksi Sequelize dan sinkronisasi 6 tabel `InnoDB` ke MySQL lokal melalui `npm run db:sync`, serta verifikasi di DBeaver Community (5 relasi foreign key dengan aturan `CASCADE`/`RESTRICT` dan constraint `UNIQUE` pada `pengguna.email`). Pengujian ulang `npm run dev` setelah penambahan `sequelize.authenticate()` di `server.js`, autentikasi JWT, 5 endpoint CRUDS, validasi input, Swagger UI, serta deployment Vercel belum diuji. Folder `node_modules`, `.git`, file `.DS_Store`, dan `.env` asli sengaja tidak disertakan ke repositori. Jangan mengunggah kredensial ke GitHub.
+Pengujian saat ini mencakup startup server lokal (`npm run dev`) dengan verifikasi `sequelize.authenticate()` ke MySQL lokal (`Terhubung ke database MySQL.`), respons `GET /api/health` (`200`) dan `GET /` (`404`), sinkronisasi 6 tabel `InnoDB` via `npm run db:sync`, verifikasi DBeaver Community (5 relasi foreign key `CASCADE`/`RESTRICT` dan `UNIQUE` pada `pengguna.email`), serta pengujian Postman untuk seluruh alur autentikasi JWT Tahap 3 (`POST /api/auth/register` valid/duplikat/invalid, `POST /api/auth/login` valid/password salah, `GET /api/auth/me` tanpa token dan dengan Bearer token, `POST /api/auth/refresh` dengan `refreshToken` valid maupun penolakan `accessToken`, serta `POST /api/auth/logout`). Pengujian 5 endpoint CRUDS, validasi input fitur utama, Swagger UI, serta deployment Vercel belum dilakukan. Folder `node_modules`, `.git`, file `.DS_Store`, dan `.env` asli sengaja tidak disertakan ke repositori. Jangan mengunggah kredensial ke GitHub.
 
 ## Progress & Tautan
 
 - [x] **Tahap 1:** Inisialisasi Express, struktur folder, `.gitignore`, `.env.example`, `errorHandler`, dan `GET /api/health`.
 - [x] **Tahap 2:** Koneksi Sequelize MySQL, 6 model (`pengguna`, `tekanan_darah`, `gejala`, `kontrol_dokter`, `obat`, `gaya_hidup`), relasi FK (`CASCADE`/`RESTRICT`), skrip `db:sync`, dan verifikasi skema di DBeaver.
-- [ ] **Tahap 3:** Autentikasi JWT (`register`, `login`, `refresh`, `logout`) dan middleware proteksi.
+- [x] **Tahap 3:** Autentikasi JWT (`register`, `login`, `refresh`, `logout`, `me`), validator input, dan middleware proteksi.
 - [ ] **Tahap 4:** CRUDS 5 fitur utama, validasi input, cek kepemilikan data, dan pagination.
 - [ ] **Tahap 5:** Dokumentasi Swagger/OpenAPI (`/api-docs`), cloud MySQL, dan deployment Vercel.
