@@ -7,8 +7,9 @@ Project Express.js, Sequelize, dan MySQL dengan relasi Pengguna, Tekanan Darah, 
 1. Clone repositori dan buka folder `0138_Krona_PWS` di VS Code.
 2. Jalankan `npm ci` (atau `npm install`).
 3. Salin `.env.example` menjadi `.env`, lalu isi konfigurasi MySQL lokal (`DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASS`, `DB_SSL`) dan dua secret JWT yang berbeda (`JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`). Pastikan database `krona_db` sudah dibuat.
-4. Jalankan `npm run dev` (atau `npm start`).
-5. Uji http://localhost:3000/api/health (mengembalikan JSON HTTP `200`). Swagger UI di `/api-docs` dan JSON OpenAPI di `/openapi.json` akan aktif setelah Tahap 5.
+4. Jalankan `npm run db:sync` untuk menguji koneksi MySQL dan menyinkronkan 6 tabel beserta relasi foreign key ke `krona_db` (opsional: periksa tabel dan diagram relasinya di DBeaver Community).
+5. Jalankan `npm run dev` (atau `npm start`).
+6. Uji http://localhost:3000/api/health (mengembalikan JSON HTTP `200`). Swagger UI di `/api-docs` dan JSON OpenAPI di `/openapi.json` akan aktif setelah Tahap 5.
 
 ## Pengujian melalui Swagger UI
 
@@ -30,7 +31,8 @@ Project Express.js, Sequelize, dan MySQL dengan relasi Pengguna, Tekanan Darah, 
   "status": "aktif"
 }
 ```
- Uji endpoint `GET`, `PUT`, dan `DELETE` untuk kelima fitur (`/api/blood-pressures`, `/api/symptoms`, `/api/doctor-visits`, `/api/medicines`, `/api/lifestyles`) sesuai kebutuhan. Untuk menghapus catatan kontrol dokter yang masih memiliki data obat, hapus data obat terkait terlebih dahulu (`409 Conflict`).
+
+Uji endpoint `GET`, `PUT`, dan `DELETE` untuk kelima fitur (`/api/blood-pressures`, `/api/symptoms`, `/api/doctor-visits`, `/api/medicines`, `/api/lifestyles`) sesuai kebutuhan. Untuk menghapus catatan kontrol dokter yang masih memiliki data obat, hapus data obat terkait terlebih dahulu (`409 Conflict`).
 
 ## Deployment Vercel
 
@@ -38,21 +40,26 @@ Project Express.js, Sequelize, dan MySQL dengan relasi Pengguna, Tekanan Darah, 
 
 ## Requirement
 
-- `server.js`: menjalankan listener lokal Express (`PORT` dari `.env`) tanpa diekspor ke Vercel.
+- `server.js`: memverifikasi koneksi database melalui `sequelize.authenticate()` lalu menjalankan listener lokal Express (`PORT` dari `.env`) tanpa diekspor ke Vercel.
 - `src/app.js`: konfigurasi aplikasi Express (`cors`, `express.json`, route `GET /api/health`, handler 404 JSON, dan global error handler) serta mengekspor `module.exports = app`.
+- `src/config/database.js`: konfigurasi koneksi Sequelize untuk MySQL (`DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASS`, dukungan `DB_SSL`, serta opsi global `timestamps`, `underscored`, dan `freezeTableName`).
+- `src/config/syncDb.js`: skrip terpisah untuk mengecek koneksi dan menjalankan `sequelize.sync()` ke `krona_db` agar sinkronisasi tidak berjalan otomatis saat serverless cold start di Vercel.
+- `src/models/`: 6 model Sequelize (`Pengguna.js`, `TekananDarah.js`, `Gejala.js`, `KontrolDokter.js`, `Obat.js`, `GayaHidup.js`) dan `index.js` untuk asosiasi serta constraint foreign key (`ON DELETE CASCADE` dan `ON UPDATE CASCADE` untuk `id_user` menuju `pengguna`; `ON DELETE RESTRICT` dan `ON UPDATE CASCADE` untuk `id_kontrol` dari `kontrol_dokter` ke `obat`). Model `Pengguna` menerapkan normalisasi email dan `defaultScope` untuk mengecualikan `password_hash`.
 - `src/middlewares/errorHandler.js`: penanganan error terpusat dengan response JSON.
 - `.env.example`: contoh konfigurasi environment variable tanpa kredensial asli.
 - `.gitignore`: mengecualikan `node_modules/`, `.env`, `.env.*` (kecuali `.env.example`), dan `.DS_Store`.
-- `package.json`: mengatur `main: "server.js"`, dependensi (`express`, `sequelize`, `mysql2`, `bcryptjs`, `jsonwebtoken`, `express-validator`, `swagger-ui-express`, `swagger-jsdoc`), serta script `start` dan `dev`.
+- `package.json`: mengatur `main: "server.js"`, dependensi (`express`, `sequelize`, `mysql2`, `bcryptjs`, `jsonwebtoken`, `express-validator`, `swagger-ui-express`, `swagger-jsdoc`), serta script `start`, `dev`, dan `db:sync`.
+
+Catatan skema: kolom `dosis` dan `frekuensi` pada `obat` serta `target` pada `gaya_hidup` ditambahkan mengikuti kebutuhan FR di SRS, dan seluruh tabel memuat kolom teknis `created_at` serta `updated_at` dari Sequelize. Nilai `ENUM` pada `tingkat_keparahan`, `status`, dan `kategori` masih menunggu konfirmasi akhir apabila perlu disesuaikan ke `VARCHAR`.
 
 ## Batas pengujian
 
-Pengujian saat ini baru mencakup startup server lokal (`npm run dev`), respons HTTP `200` JSON pada `GET /api/health`, dan respons HTTP `404` JSON pada `GET /`. Koneksi database lewat Sequelize, sinkronisasi 6 tabel, autentikasi JWT, 5 endpoint CRUDS, validasi input, Swagger UI, serta deployment Vercel belum diuji. Folder `node_modules`, `.git`, file `.DS_Store`, dan `.env` asli sengaja tidak disertakan ke repositori. Jangan mengunggah kredensial ke GitHub.
+Pengujian saat ini mencakup startup server lokal Tahap 1 (`npm run dev`), respons HTTP `200` JSON pada `GET /api/health`, respons HTTP `404` JSON pada `GET /`, koneksi Sequelize dan sinkronisasi 6 tabel `InnoDB` ke MySQL lokal melalui `npm run db:sync`, serta verifikasi di DBeaver Community (5 relasi foreign key dengan aturan `CASCADE`/`RESTRICT` dan constraint `UNIQUE` pada `pengguna.email`). Pengujian ulang `npm run dev` setelah penambahan `sequelize.authenticate()` di `server.js`, autentikasi JWT, 5 endpoint CRUDS, validasi input, Swagger UI, serta deployment Vercel belum diuji. Folder `node_modules`, `.git`, file `.DS_Store`, dan `.env` asli sengaja tidak disertakan ke repositori. Jangan mengunggah kredensial ke GitHub.
 
 ## Progress & Tautan
 
 - [x] **Tahap 1:** Inisialisasi Express, struktur folder, `.gitignore`, `.env.example`, `errorHandler`, dan `GET /api/health`.
-- [ ] **Tahap 2:** Koneksi Sequelize MySQL, 6 model (`pengguna`, `tekanan_darah`, `gejala`, `kontrol_dokter`, `obat`, `gaya_hidup`), dan relasi FK.
+- [x] **Tahap 2:** Koneksi Sequelize MySQL, 6 model (`pengguna`, `tekanan_darah`, `gejala`, `kontrol_dokter`, `obat`, `gaya_hidup`), relasi FK (`CASCADE`/`RESTRICT`), skrip `db:sync`, dan verifikasi skema di DBeaver.
 - [ ] **Tahap 3:** Autentikasi JWT (`register`, `login`, `refresh`, `logout`) dan middleware proteksi.
 - [ ] **Tahap 4:** CRUDS 5 fitur utama, validasi input, cek kepemilikan data, dan pagination.
 - [ ] **Tahap 5:** Dokumentasi Swagger/OpenAPI (`/api-docs`), cloud MySQL, dan deployment Vercel.
