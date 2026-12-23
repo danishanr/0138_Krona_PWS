@@ -1,5 +1,7 @@
 const express = require('express');
 const cors = require('cors');
+const openApiSpec = require('./docs/openapi');
+const buildSwaggerHtml = require('./docs/swaggerHtml');
 const authRoutes = require('./routes/authRoutes');
 const bloodPressureRoutes = require('./routes/bloodPressureRoutes');
 const symptomRoutes = require('./routes/symptomRoutes');
@@ -12,6 +14,25 @@ const app = express();
 
 app.use(cors());
 app.use(express.json());
+
+app.get('/', (req, res) => {
+  res.status(200).json({
+    success: true,
+    message: 'Krona REST API berjalan',
+    docs: '/api-docs',
+    openapi: '/openapi.json',
+    health: '/api/health',
+  });
+});
+
+app.get('/openapi.json', (req, res) => {
+  res.status(200).json(openApiSpec);
+});
+
+app.get('/api-docs', (req, res) => {
+  res.setHeader('Content-Type', 'text/html; charset=utf-8');
+  res.status(200).send(buildSwaggerHtml());
+});
 
 app.get('/api/health', (req, res) => {
   res.status(200).json({
