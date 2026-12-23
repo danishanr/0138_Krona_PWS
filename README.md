@@ -32,7 +32,7 @@ Project Express.js, Sequelize, dan MySQL dengan relasi Pengguna, Tekanan Darah, 
 }
 ```
 
-Uji endpoint `GET`, `PUT`, dan `DELETE` untuk kelima fitur (`/api/blood-pressures`, `/api/symptoms`, `/api/doctor-visits`, `/api/medicines`, `/api/lifestyles`) sesuai kebutuhan. Untuk menghapus catatan kontrol dokter yang masih memiliki data obat, hapus data obat terkait terlebih dahulu (`409 Conflict`).
+Uji endpoint `GET`, `PUT`, dan `DELETE` untuk kelima fitur (`/api/blood-pressures`, `/api/symptoms`, `/api/doctor-visits`, `/api/medicines`, `/api/lifestyles`) serta `GET /api/blood-pressures/stats` sesuai kebutuhan. Untuk menghapus catatan kontrol dokter yang masih memiliki data obat, hapus data obat terkait terlebih dahulu (`409 Conflict`).
 
 ## Deployment Vercel
 
@@ -41,17 +41,18 @@ Uji endpoint `GET`, `PUT`, dan `DELETE` untuk kelima fitur (`/api/blood-pressure
 ## Requirement
 
 - `server.js`: memverifikasi koneksi database melalui `sequelize.authenticate()` lalu menjalankan listener lokal Express (`PORT` dari `.env`) tanpa diekspor ke Vercel.
-- `src/app.js`: konfigurasi aplikasi Express (`cors`, `express.json`, route `GET /api/health`, route `/api/auth`, handler 404 JSON, dan global error handler) serta mengekspor `module.exports = app`.
+- `src/app.js`: konfigurasi aplikasi Express (`cors`, `express.json`, route `GET /api/health`, route `/api/auth`, 5 route fitur utama, handler 404 JSON, dan global error handler) serta mengekspor `module.exports = app`.
 - `src/config/database.js`: konfigurasi koneksi Sequelize untuk MySQL (`DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASS`, dukungan `DB_SSL`, serta opsi global `timestamps`, `underscored`, dan `freezeTableName`).
 - `src/config/syncDb.js`: skrip terpisah untuk mengecek koneksi dan menjalankan `sequelize.sync()` ke `krona_db` agar sinkronisasi tidak berjalan otomatis saat serverless cold start di Vercel.
 - `src/models/`: 6 model Sequelize (`Pengguna.js`, `TekananDarah.js`, `Gejala.js`, `KontrolDokter.js`, `Obat.js`, `GayaHidup.js`) dan `index.js` untuk asosiasi serta constraint foreign key (`ON DELETE CASCADE` dan `ON UPDATE CASCADE` untuk `id_user` menuju `pengguna`; `ON DELETE RESTRICT` dan `ON UPDATE CASCADE` untuk `id_kontrol` dari `kontrol_dokter` ke `obat`). Model `Pengguna` menerapkan normalisasi email dan `defaultScope` untuk mengecualikan `password_hash`.
 - `src/utils/jwt.js`: helper pembuatan dan verifikasi JWT (`access` dan `refresh`) dengan klaim `id_user`, `role`, dan `type`.
+- `src/utils/queryHelper.js`: helper pagination (`page`, `limit`, `meta`), filter rentang tanggal (`DATE`/`DATEONLY`), dan `pickFields` untuk mencegah *mass assignment*.
 - `src/middlewares/authMiddleware.js`: verifikasi Bearer access token untuk endpoint terproteksi.
 - `src/middlewares/validateRequest.js`: formatter respons `400` dari hasil validasi `express-validator`.
 - `src/middlewares/errorHandler.js`: penanganan error terpusat dengan response JSON.
-- `src/validators/authValidator.js`: validasi input untuk `register`, `login`, dan `refresh` (termasuk normalisasi email `trim().toLowerCase()`).
-- `src/controllers/authController.js`: logika autentikasi stateless menggunakan `bcryptjs` (`register`, `login`, `refresh`, `logout`, dan `me`).
-- `src/routes/authRoutes.js`: routing `/api/auth` (`POST /register`, `POST /login`, `POST /refresh`, `POST /logout`, dan `GET /me`).
+- `src/validators/`: validator input untuk autentikasi (`authValidator.js`) dan 5 fitur utama (`bloodPressureValidator.js`, `symptomValidator.js`, `doctorVisitValidator.js`, `medicineValidator.js`, `lifestyleValidator.js`).
+- `src/controllers/`: logika autentikasi (`authController.js`) dan CRUDS 5 fitur utama dengan cek kepemilikan `id_user` (`bloodPressureController.js`, `symptomController.js`, `doctorVisitController.js`, `medicineController.js`, `lifestyleController.js`), termasuk statistik `GET /api/blood-pressures/stats`, relasi obat pada detail kontrol dokter, serta proteksi hapus `409 Conflict` pada kontrol dokter yang masih memiliki obat.
+- `src/routes/`: routing `/api/auth`, `/api/blood-pressures`, `/api/symptoms`, `/api/doctor-visits`, `/api/medicines`, dan `/api/lifestyles`.
 - `.env.example`: contoh konfigurasi environment variable tanpa kredensial asli.
 - `.gitignore`: mengecualikan `node_modules/`, `.env`, `.env.*` (kecuali `.env.example`), dan `.DS_Store`.
 - `package.json`: mengatur `main: "server.js"`, dependensi (`express`, `sequelize`, `mysql2`, `bcryptjs`, `jsonwebtoken`, `express-validator`, `swagger-ui-express`, `swagger-jsdoc`), serta script `start`, `dev`, dan `db:sync`.
@@ -60,12 +61,12 @@ Catatan skema: kolom `dosis` dan `frekuensi` pada `obat` serta `target` pada `ga
 
 ## Batas pengujian
 
-Pengujian saat ini mencakup startup server lokal (`npm run dev`) dengan verifikasi `sequelize.authenticate()` ke MySQL lokal (`Terhubung ke database MySQL.`), respons `GET /api/health` (`200`) dan `GET /` (`404`), sinkronisasi 6 tabel `InnoDB` via `npm run db:sync`, verifikasi DBeaver Community (5 relasi foreign key `CASCADE`/`RESTRICT` dan `UNIQUE` pada `pengguna.email`), serta pengujian Postman untuk seluruh alur autentikasi JWT Tahap 3 (`POST /api/auth/register` valid/duplikat/invalid, `POST /api/auth/login` valid/password salah, `GET /api/auth/me` tanpa token dan dengan Bearer token, `POST /api/auth/refresh` dengan `refreshToken` valid maupun penolakan `accessToken`, serta `POST /api/auth/logout`). Pengujian 5 endpoint CRUDS, validasi input fitur utama, Swagger UI, serta deployment Vercel belum dilakukan. Folder `node_modules`, `.git`, file `.DS_Store`, dan `.env` asli sengaja tidak disertakan ke repositori. Jangan mengunggah kredensial ke GitHub.
+Pengujian saat ini mencakup startup server lokal (`npm run dev`), verifikasi `sequelize.authenticate()` ke MySQL lokal, `GET /api/health` (`200`), `GET /` (`404`), sinkronisasi 6 tabel `InnoDB` via `npm run db:sync`, verifikasi DBeaver Community (5 relasi foreign key `CASCADE`/`RESTRICT` dan `UNIQUE` pada `pengguna.email`), seluruh alur autentikasi JWT Tahap 3 di Postman (`register`, `login`, `me`, `refresh`, `logout`), serta pengujian Postman Tahap 4 untuk CRUDS kelima fitur utama (`/api/blood-pressures` termasuk `/stats` dan validasi negatif `diastolik >= sistolik`, `/api/symptoms`, `/api/doctor-visits` termasuk relasi obat dan proteksi hapus `409`, `/api/medicines` termasuk cek kepemilikan lewat kontrol dokter, `/api/lifestyles`), pagination/filter, dan isolasi akun antar pengguna (`404`). Dokumentasi Swagger UI (`/api-docs`), migrasi ke cloud MySQL, dan deployment Vercel belum diuji. Folder `node_modules`, `.git`, file `.DS_Store`, dan `.env` asli sengaja tidak disertakan ke repositori. Jangan mengunggah kredensial ke GitHub.
 
 ## Progress & Tautan
 
 - [x] **Tahap 1:** Inisialisasi Express, struktur folder, `.gitignore`, `.env.example`, `errorHandler`, dan `GET /api/health`.
 - [x] **Tahap 2:** Koneksi Sequelize MySQL, 6 model (`pengguna`, `tekanan_darah`, `gejala`, `kontrol_dokter`, `obat`, `gaya_hidup`), relasi FK (`CASCADE`/`RESTRICT`), skrip `db:sync`, dan verifikasi skema di DBeaver.
 - [x] **Tahap 3:** Autentikasi JWT (`register`, `login`, `refresh`, `logout`, `me`), validator input, dan middleware proteksi.
-- [ ] **Tahap 4:** CRUDS 5 fitur utama, validasi input, cek kepemilikan data, dan pagination.
+- [x] **Tahap 4:** CRUDS 5 fitur utama, statistik tekanan darah, validasi input, cek kepemilikan data, proteksi hapus `409`, dan pagination.
 - [ ] **Tahap 5:** Dokumentasi Swagger/OpenAPI (`/api-docs`), cloud MySQL, dan deployment Vercel.
